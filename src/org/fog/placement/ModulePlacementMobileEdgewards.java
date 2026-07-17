@@ -218,11 +218,14 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 						// NOW THE MODULE TO PLACE IS IN THE CURRENT DEVICE. CHECK IF THE NODE CAN SUSTAIN THE MODULE
 						for(AppEdge edge : getApplication().getEdges()){		// take all incoming edges
 							if(edge.getDestination().equals(moduleName)){
-								double rate = appEdgeToRate.get(edge);
-								totalCpuLoad += rate*edge.getTupleCpuLength();
+								Double rate = appEdgeToRate.get(edge);
+								double rateVal = (rate != null) ? rate : 0.0;
+								totalCpuLoad += rateVal*edge.getTupleCpuLength();
 							}
 						}
-						if(totalCpuLoad + getCurrentCpuLoad().get(deviceId) > device.getHost().getTotalMips()){
+						Double currentCpuLoad = getCurrentCpuLoad().get(deviceId);
+						double currentCpuLoadVal = (currentCpuLoad != null) ? currentCpuLoad : 0.0;
+						if(totalCpuLoad + currentCpuLoadVal > device.getHost().getTotalMips()){
 							Logger.debug("ModulePlacementEdgeward", "Need to shift module "+moduleName+" upstream from device " + device.getName());
 							List<String> _placedOperators = shiftModuleNorth(moduleName, totalCpuLoad, deviceId, modulesToPlace);
 							for(String placedOperator : _placedOperators){
@@ -231,8 +234,12 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 							}
 						} else{
 							placedModules.add(moduleName);
-							getCurrentCpuLoad().put(deviceId, getCurrentCpuLoad().get(deviceId)+totalCpuLoad);
-							getCurrentModuleInstanceNum().get(deviceId).put(moduleName, getCurrentModuleInstanceNum().get(deviceId).get(moduleName)+1);
+							getCurrentCpuLoad().put(deviceId, currentCpuLoadVal + totalCpuLoad);
+							
+							Integer currentInstanceNum = getCurrentModuleInstanceNum().get(deviceId).get(moduleName);
+							int currentInstanceNumVal = (currentInstanceNum != null) ? currentInstanceNum : 0;
+							getCurrentModuleInstanceNum().get(deviceId).put(moduleName, currentInstanceNumVal + 1);
+							
 							Logger.debug("ModulePlacementEdgeward", "AppModule "+moduleName+" can be created on device "+device.getName());
 						}
 					}
@@ -240,8 +247,9 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 					// FINDING OUT WHETHER PLACEMENT OF OPERATOR ON DEVICE IS POSSIBLE
 					for(AppEdge edge : getApplication().getEdges()){		// take all incoming edges
 						if(edge.getDestination().equals(moduleName)){
-							double rate = appEdgeToRate.get(edge);
-							totalCpuLoad += rate*edge.getTupleCpuLength();
+							Double rate = appEdgeToRate.get(edge);
+							double rateVal = (rate != null) ? rate : 0.0;
+							totalCpuLoad += rateVal*edge.getTupleCpuLength();
 						}
 					}
 						
@@ -250,7 +258,9 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 					}
 					else{
 						Logger.debug("ModulePlacementEdgeward", "Placement of operator "+moduleName+ " on device "+device.getName() + " successful.");
-						getCurrentCpuLoad().put(deviceId, totalCpuLoad + getCurrentCpuLoad().get(deviceId));
+						Double currentCpuLoad = getCurrentCpuLoad().get(deviceId);
+						double currentCpuLoadVal = (currentCpuLoad != null) ? currentCpuLoad : 0.0;
+						getCurrentCpuLoad().put(deviceId, totalCpuLoad + currentCpuLoadVal);
 						System.out.println("Placement of operator "+moduleName+ " on device "+device.getName() + " successful.");
 
 						if(!currentModuleMap.containsKey(deviceId))
@@ -262,10 +272,16 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 						
 						int max = 1;
 						for(AppEdge edge : getApplication().getEdges()){
-							if(edge.getSource().equals(moduleName) && actuatorsAssociated.containsKey(edge.getDestination()))
-								max = Math.max(actuatorsAssociated.get(edge.getDestination()), max);
-							if(edge.getDestination().equals(moduleName) && sensorsAssociated.containsKey(edge.getSource()))
-								max = Math.max(sensorsAssociated.get(edge.getSource()), max);
+							if(edge.getSource().equals(moduleName) && actuatorsAssociated.containsKey(edge.getDestination())) {
+								Integer actuatorCount = actuatorsAssociated.get(edge.getDestination());
+								int actuatorCountVal = (actuatorCount != null) ? actuatorCount : 0;
+								max = Math.max(actuatorCountVal, max);
+							}
+							if(edge.getDestination().equals(moduleName) && sensorsAssociated.containsKey(edge.getSource())) {
+								Integer sensorCount = sensorsAssociated.get(edge.getSource());
+								int sensorCountVal = (sensorCount != null) ? sensorCount : 0;
+								max = Math.max(sensorCountVal, max);
+							}
 						}
 						getCurrentModuleInstanceNum().get(deviceId).put(moduleName, max);
 					}
@@ -293,9 +309,15 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 		double totalCpuLoad = 0;
 		Map<String, Double> loadMap = new HashMap<String, Double>();
 		for(String module : modulesToShift){
-			loadMap.put(module, getCurrentModuleLoadMap().get(deviceId).get(module));
-			moduleToNumInstances.put(module, getCurrentModuleInstanceNum().get(deviceId).get(module)+1);
-			totalCpuLoad += getCurrentModuleLoadMap().get(deviceId).get(module);
+			Double currentLoad = getCurrentModuleLoadMap().get(deviceId).get(module);
+			if (currentLoad == null) currentLoad = 0.0;
+			loadMap.put(module, currentLoad);
+			
+			Integer numInstances = getCurrentModuleInstanceNum().get(deviceId).get(module);
+			int instances = (numInstances != null) ? numInstances : 0;
+			moduleToNumInstances.put(module, instances + 1);
+			
+			totalCpuLoad += currentLoad;
 			getCurrentModuleLoadMap().get(deviceId).remove(module);
 			getCurrentModuleMap().get(deviceId).remove(module);
 			getCurrentModuleInstanceNum().get(deviceId).remove(module);
@@ -320,10 +342,21 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 				for(String module : _modulesToShift){
 					if(!modulesToShift.contains(module)){
 						// Add information of all newly added modules (to be shifted) 
-						moduleToNumInstances.put(module, getCurrentModuleInstanceNum().get(id).get(module)+moduleToNumInstances.get(module));
-						loadMap.put(module, getCurrentModuleLoadMap().get(id).get(module));
-						cpuLoadShifted += getCurrentModuleLoadMap().get(id).get(module);
-						totalCpuLoad += getCurrentModuleLoadMap().get(id).get(module);
+						Integer currentNum = getCurrentModuleInstanceNum().get(id).get(module);
+						int currentNumVal = (currentNum != null) ? currentNum : 0;
+						
+						Integer existingNum = moduleToNumInstances.get(module);
+						int existingNumVal = (existingNum != null) ? existingNum : 0;
+						
+						moduleToNumInstances.put(module, currentNumVal + existingNumVal);
+						
+						Double currentLoad = getCurrentModuleLoadMap().get(id).get(module);
+						double currentLoadVal = (currentLoad != null) ? currentLoad : 0.0;
+						
+						loadMap.put(module, currentLoadVal);
+						cpuLoadShifted += currentLoadVal;
+						totalCpuLoad += currentLoadVal;
+						
 						// Removing information of all modules (to be shifted north) in device with ID id 
 						getCurrentModuleLoadMap().get(id).remove(module);
 						getCurrentModuleMap().get(id).remove(module);

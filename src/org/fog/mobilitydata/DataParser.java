@@ -28,7 +28,6 @@ public class DataParser {
             props.load(reader);
             levelID.put("LevelsNum", Integer.parseInt(props.getProperty("Level")));
             levelID.put("Cloud", Integer.parseInt(props.getProperty("Cloud")));
-            levelID.put("Proxy", Integer.parseInt(props.getProperty("Proxy")));
             levelID.put("Gateway", Integer.parseInt(props.getProperty("Gateway")));
             levelID.put("User", Integer.parseInt(props.getProperty("User")));
             reader.close();
@@ -102,12 +101,12 @@ public class DataParser {
             resouresOnLevels[i] = new ArrayList<String>();
 
 
-        BufferedReader csvReader = new BufferedReader(new FileReader("./dataset/edgeResources-melbCBD.csv"));
+        BufferedReader csvReader = new BufferedReader(new FileReader("./dataset/edgeResources_bus.csv"));
         String row;
         while ((row = csvReader.readLine()) != null) {
             String[] data = row.split(",");
             //System.out.println(row);
-            if (data[6].equals("VIC")) {
+            if (data[6].equals("PR")) {
                 //System.out.println(row);
                 Location rl = new Location(Double.parseDouble(data[1]), Double.parseDouble(data[2]), Integer.parseInt(data[3]));
                 resouresOnLevels[Integer.parseInt(data[4])].add("res_" + data[0]);

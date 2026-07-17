@@ -88,6 +88,10 @@ public class Application {
 
 		getModules().add(module);
 	}
+
+	public void addAppModule(AppModule module) {
+		getModules().add(module);
+	}
 	
 	/**
 	 * Adds a non-periodic edge to the application model.

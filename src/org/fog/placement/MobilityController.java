@@ -152,7 +152,7 @@ public class MobilityController extends SimEntity{
 			printCostDetails();
 			printNetworkUsageDetails();
 			printMigrationDelayDetails();
-			System.exit(0);
+			CloudSim.abruptallyTerminate(); // Force simulation loop to end
 			break;
 
             default:
@@ -202,6 +202,7 @@ public class MobilityController extends SimEntity{
 				getAppModulePlacementPolicy().get(applicationName).getModulesOnPath().get(fogDevice.getId()).remove(prevParent.getId());
 				getAppModulePlacementPolicy().get(applicationName).getModulesOnPath().get(fogDevice.getId()).put(newParent.getId(),migratingModules);	
 				for(String moduleName:migratingModules){
+					if(moduleName.equals("processingModule")) continue; // Fix: Prevent migration of static shared module
 					double upDelay = getUpDelay(prevParent.getId(),commonAncestor,getApplications().get(applicationName).getModuleByName(moduleName));
 					double downDelay = getDownDelay(newParent.getId(),commonAncestor,getApplications().get(applicationName).getModuleByName(moduleName));
 					JSONObject jsonSend = new JSONObject();

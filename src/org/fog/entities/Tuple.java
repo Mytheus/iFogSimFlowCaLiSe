@@ -37,6 +37,8 @@ public class Tuple extends Cloudlet{
 	 DOWN -> tuple travelling from service to client microservice.*/
 	protected Map<String, Integer> traversedMicroservices = new HashMap<>();
 	
+	private boolean isBuffered = false;
+
 	public Tuple(String appId, int cloudletId, int direction, long cloudletLength, int pesNumber,
 			long cloudletFileSize, long cloudletOutputSize,
 			UtilizationModel utilizationModelCpu,
@@ -158,6 +160,14 @@ public class Tuple extends Cloudlet{
 
 	public void setTraversedMicroservices(Map<String, Integer> traversed) {
 		traversedMicroservices = traversed;
+	}
+
+	public boolean isBuffered() {
+		return isBuffered;
+	}
+
+	public void setBuffered(boolean isBuffered) {
+		this.isBuffered = isBuffered;
 	}
 
 }

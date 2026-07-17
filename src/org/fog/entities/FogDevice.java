@@ -13,6 +13,7 @@ import org.fog.application.AppEdge;
 import org.fog.application.AppLoop;
 import org.fog.application.AppModule;
 import org.fog.application.Application;
+import org.fog.test.perfeval.FogOnlyBusScenario;
 import org.fog.mobilitydata.Clustering;
 import org.fog.policy.AppModuleAllocationPolicy;
 import org.fog.scheduler.StreamOperatorScheduler;
@@ -31,6 +32,19 @@ public class FogDevice extends PowerDatacenter {
     protected Map<String, List<String>> appToModulesMap;
     protected Map<Integer, Double> childToLatencyMap;
 
+    // Métricas para Custo de Movimentação
+    protected Map<Integer, Pair<Double, Double>> cloudDataTransmissionMap = new HashMap<>(); // tupleId -> <startTime, dataSize>
+    protected double totalDataSentToCloud = 0;
+    protected double totalTransmissionTimeToCloud = 0;
+    protected double totalEnergyConsumedForCloudTransmission = 0;
+
+    // --- NEW: Tiered Storage Cost Metrics ---
+    protected double totalHotDataStorage = 0;
+    protected double totalColdDataStorage = 0;
+    // Default rates (can be set via setters)
+    protected double costPerHotStorage = 0.005; // Higher cost for processed/hot data
+    protected double costPerColdStorage = 0.001; // Lower cost for raw/cold data
+    // ----------------------------------------
 
     protected Map<Integer, Integer> cloudTrafficMap;
 
@@ -86,6 +100,17 @@ public class FogDevice extends PowerDatacenter {
     protected Queue<Pair<Tuple, Integer>> clusterTupleQueue;// tuple and destination cluster device ID
     protected boolean isClusterLinkBusy; //Flag denoting whether the link connecting to cluster from this FogDevice is busy
     protected double clusterLinkBandwidth;
+
+    // Buffer fields
+    protected boolean useBuffer = false;
+    protected double bufferThreshold = 0.0;
+    protected double currentBufferSize = 0;
+    protected List<Tuple> bufferedTuples = new ArrayList<Tuple>();
+    
+    // Time-based Buffer fields
+    protected double flushInterval = 0;
+    protected double lastFlushTime = 0;
+    protected List<Tuple> tupleBuffer = new ArrayList<Tuple>();
 
 
     public FogDevice(
@@ -298,6 +323,13 @@ public class FogDevice extends PowerDatacenter {
                 //This message is received by the devices to start their clustering
                 processClustering(this.getParentId(), this.getId(), ev);
                 break;
+            case FogEvents.METRICS_PRINT:
+                System.out.println("[METRICS_PRINT] Triggered on device " + getName() + " at simTime=" + CloudSim.clock());
+                FogOnlyBusScenario.printMetrics();
+                break;
+            case CloudActionTags.VM_DATACENTER_EVENT:
+            	updateCloudetProcessingWithoutSchedulingFutureEventsForce();
+            	break;
             default:
                 break;
         }
@@ -424,25 +456,25 @@ public class FogDevice extends PowerDatacenter {
         double timeFrameDatacenterEnergy = 0.0;
 
         for (PowerHost host : this.<PowerHost>getHostList()) {
-            Log.println();
+            // Log.printLine();
 
             double time = host.updateCloudletsProcessing(currentTime); // inform VMs to update processing
             if (time < minTime) {
                 minTime = time;
             }
 
-            Log.formatLine(
-                    "%.2f: [Host #%d] utilization is %.2f%%",
-                    currentTime,
-                    host.getId(),
-                    host.getUtilizationOfCpu() * 100);
+            // Log.formatLine(
+            //         "%.2f: [Host #%d] utilization is %.2f%%",
+            //         currentTime,
+            //         host.getId(),
+            //         host.getUtilizationOfCpu() * 100);
         }
 
         if (timeDiff > 0) {
-            Log.formatLine(
-                    "\nEnergy consumption for the last time frame from %.2f to %.2f:",
-                    getLastProcessTime(),
-                    currentTime);
+            // Log.formatLine(
+            //         "\nEnergy consumption for the last time frame from %.2f to %.2f:",
+            //         getLastProcessTime(),
+            //         currentTime);
 
             for (PowerHost host : this.<PowerHost>getHostList()) {
                 double previousUtilizationOfCpu = host.getPreviousUtilizationOfCpu();
@@ -453,25 +485,25 @@ public class FogDevice extends PowerDatacenter {
                         timeDiff);
                 timeFrameDatacenterEnergy += timeFrameHostEnergy;
 
-                Log.printLine();
-                Log.formatLine(
-                        "%.2f: [Host #%d] utilization at %.2f was %.2f%%, now is %.2f%%",
-                        currentTime,
-                        host.getId(),
-                        getLastProcessTime(),
-                        previousUtilizationOfCpu * 100,
-                        utilizationOfCpu * 100);
-                Log.formatLine(
-                        "%.2f: [Host #%d] energy is %.2f W*sec",
-                        currentTime,
-                        host.getId(),
-                        timeFrameHostEnergy);
+                // Log.printLine();
+                // Log.formatLine(
+                //         "%.2f: [Host #%d] utilization at %.2f was %.2f%%, now is %.2f%%",
+                //         currentTime,
+                //         host.getId(),
+                //         getLastProcessTime(),
+                //         previousUtilizationOfCpu * 100,
+                //         utilizationOfCpu * 100);
+                // Log.formatLine(
+                //         "%.2f: [Host #%d] energy is %.2f W*sec",
+                //         currentTime,
+                //         host.getId(),
+                //         timeFrameHostEnergy);
             }
 
-            Log.formatLine(
-                    "\n%.2f: Data center's energy is %.2f W*sec\n",
-                    currentTime,
-                    timeFrameDatacenterEnergy);
+            // Log.formatLine(
+            //         "\n%.2f: Data center's energy is %.2f W*sec\n",
+            //         currentTime,
+            //         timeFrameDatacenterEnergy);
         }
 
         setPower(getPower() + timeFrameDatacenterEnergy);
@@ -615,6 +647,11 @@ public class FogDevice extends PowerDatacenter {
 
         double currentCost = getTotalCost();
         double newcost = currentCost + (timeNow - lastUtilizationUpdateTime) * getRatePerMips() * lastUtilization * getHost().getTotalMips();
+        
+        if(getName().equals("cloud") && newcost > currentCost) {
+        	// System.out.println("Cloud Cost Update: Time=" + timeNow + " LastUtil=" + lastUtilization + " dt=" + (timeNow - lastUtilizationUpdateTime) + " Rate=" + getRatePerMips() + " CostAdded=" + (newcost - currentCost) + " TotalCost=" + newcost);
+        }
+        
         setTotalCost(newcost);
 
         lastUtilization = Math.min(1, totalMipsAllocated / getHost().getTotalMips());
@@ -676,6 +713,17 @@ public class FogDevice extends PowerDatacenter {
 
         if (getName().equals("cloud")) {
             updateCloudTraffic();
+            
+            // --- NEW: Tiered Storage Cost Logic ---
+            // Classify data based on Tuple Type
+            if (tuple.getTupleType().contains("RAW") || tuple.getTupleType().contains("SENSOR")) {
+                // Cold Storage (Raw Data)
+                totalColdDataStorage += tuple.getCloudletFileSize();
+            } else {
+                // Hot Storage (Processed Data)
+                totalHotDataStorage += tuple.getCloudletFileSize();
+            }
+            // --------------------------------------
         }
 		
 		/*if(getName().equals("d-0") && tuple.getTupleType().equals("_SENSOR")){
@@ -720,10 +768,25 @@ public class FogDevice extends PowerDatacenter {
         if (appToModulesMap.containsKey(tuple.getAppId())) {
             if (appToModulesMap.get(tuple.getAppId()).contains(tuple.getDestModuleName())) {
                 int vmId = -1;
+                AppModule module = null;
                 for (Vm vm : getHost().getVmList()) {
-                    if (((AppModule) vm).getName().equals(tuple.getDestModuleName()))
+                    if (((AppModule) vm).getName().equals(tuple.getDestModuleName())) {
+                        module = (AppModule) vm;
                         vmId = vm.getId();
+                        break;
+                    }
                 }
+
+                if (module == null) {
+                    System.out.println(CloudSim.clock() + ": [" + getName() + "] CRITICAL: Module " + tuple.getDestModuleName() + " not found on device. Dropping tuple " + tuple.getCloudletId());
+                    return;
+                }
+                
+                if (module.getHost() == null) {
+                    System.out.println(CloudSim.clock() + ": [" + getName() + "] CRITICAL: Module " + tuple.getDestModuleName() + " has no host. Dropping tuple " + tuple.getCloudletId());
+                    return;
+                }
+
                 if (vmId < 0
                         || (tuple.getModuleCopyMap().containsKey(tuple.getDestModuleName()) &&
                         tuple.getModuleCopyMap().get(tuple.getDestModuleName()) != vmId)) {
@@ -733,22 +796,50 @@ public class FogDevice extends PowerDatacenter {
                 //Logger.error(getName(), "Executing tuple for operator " + moduleName);
 
                 updateTimingsOnReceipt(tuple);
+                
+                // MODIFIED: Time-based buffering for local execution
+                if ((flushInterval > 0 || useBuffer) && tuple.getTupleType().equals("RAW_DATA") && !tuple.isBuffered()) {
+                    tuple.setBuffered(true);
+                    bufferTuple(tuple);
+                    checkFlush();
+                    return;
+                }
 
                 executeTuple(ev, tuple.getDestModuleName());
             } else if (tuple.getDestModuleName() != null) {
-                if (tuple.getDirection() == Tuple.UP)
-                    sendUp(tuple);
-                else if (tuple.getDirection() == Tuple.DOWN) {
+                if (tuple.getDirection() == Tuple.UP) {
+                    // MODIFIED: Time-based buffering for Cloud-Only (sendUp)
+                    if ((flushInterval > 0 || useBuffer) && tuple.getTupleType().equals("RAW_DATA") && !tuple.isBuffered()) {
+                        tuple.setBuffered(true);
+                        bufferTuple(tuple);
+                        checkFlush();
+                    } else {
+                        sendUp(tuple);
+                    }
+                } else if (tuple.getDirection() == Tuple.DOWN) {
                     for (int childId : getChildrenIds())
                         sendDown(tuple, childId);
                 }
             } else {
-                sendUp(tuple);
+                // MODIFIED: Time-based buffering for Cloud-Only (sendUp)
+                if ((flushInterval > 0 || useBuffer) && tuple.getTupleType().equals("RAW_DATA") && !tuple.isBuffered()) {
+                    tuple.setBuffered(true);
+                    bufferTuple(tuple);
+                    checkFlush();
+                } else {
+                    sendUp(tuple);
+                }
             }
         } else {
-            if (tuple.getDirection() == Tuple.UP)
-                sendUp(tuple);
-            else if (tuple.getDirection() == Tuple.DOWN) {
+            if (tuple.getDirection() == Tuple.UP) {
+                // MODIFIED: Time-based buffering for Cloud-Only (sendUp)
+                if (flushInterval > 0 && tuple.getTupleType().equals("RAW_DATA")) {
+                    bufferTuple(tuple);
+                    checkFlush();
+                } else {
+                    sendUp(tuple);
+                }
+            } else if (tuple.getDirection() == Tuple.DOWN) {
                 for (int childId : getChildrenIds())
                     sendDown(tuple, childId);
             }
@@ -822,14 +913,33 @@ public class FogDevice extends PowerDatacenter {
         }
         appToModulesMap.get(appId).add(module.getName());
         processVmCreate(ev, false);
+
+        // Fallback: if allocation failed here, try to place the module on the cloud
+        if (module.getHost() == null) {
+            int cloudId = CloudSim.getEntityId("cloud");
+            System.out.println(CloudSim.clock() + ": [" + getName() + "] WARNING: Could not allocate module " + module.getName() +
+                    " locally. Redirecting to cloud.");
+            if (cloudId != -1) {
+                JSONObject jsonReceive = new JSONObject();
+                jsonReceive.put("module", module);
+                jsonReceive.put("delay", 0.0);
+                jsonReceive.put("application", applicationMap.get(appId));
+                send(cloudId, CloudSim.getMinTimeBetweenEvents(), FogEvents.MODULE_RECEIVE, jsonReceive);
+                return; // Avoid further processing until cloud receives and allocates
+            }
+        }
+
         if (module.isBeingInstantiated()) {
             module.setBeingInstantiated(false);
         }
 
         initializePeriodicTuples(module);
 
-        module.updateVmProcessing(CloudSim.clock(), getVmAllocationPolicy().getHost(module).getVmScheduler()
-                .getAllocatedMipsForVm(module));
+        // Guard against null host in edge cases
+        if (getVmAllocationPolicy().getHost(module) != null) {
+            module.updateVmProcessing(CloudSim.clock(), getVmAllocationPolicy().getHost(module).getVmScheduler()
+                    .getAllocatedMipsForVm(module));
+        }
 
     }
 
@@ -866,10 +976,37 @@ public class FogDevice extends PowerDatacenter {
         send(getId(), networkDelay, FogEvents.UPDATE_NORTH_TUPLE_QUEUE);
         send(parentId, networkDelay + getUplinkLatency(), FogEvents.TUPLE_ARRIVAL, tuple);
         NetworkUsageMonitor.sendingTuple(getUplinkLatency(), tuple.getCloudletFileSize());
+
+        // Adicionado para rastrear métricas de envio para a nuvem
+        if (CloudSim.getEntityName(parentId).equals("cloud") && 
+                (tuple.getTupleType().equals("PROCESSED_DATA_BATCH") || 
+                 tuple.getTupleType().equals("RAW_DATA_BATCH") ||
+                 tuple.getTupleType().equals("RAW_DATA") ||
+                 tuple.getTupleType().equals("PROCESSED_DATA"))) {
+            cloudDataTransmissionMap.put(tuple.getActualTupleId(), new Pair<>(CloudSim.clock(), (double)tuple.getCloudletFileSize()));
+            totalDataSentToCloud += tuple.getCloudletFileSize();
+            totalTransmissionTimeToCloud += networkDelay;
+            
+            // Calcular energia consumida durante esta transmissão
+            double power = getHost().getPowerModel().getPower(lastUtilization);
+            totalEnergyConsumedForCloudTransmission += networkDelay * power;
+        }
     }
 
     protected void sendUp(Tuple tuple) {
         if (parentId > 0) {
+            boolean bufferable = false;
+            if (useBuffer && !tuple.isBuffered()) {
+                if (tuple.getTupleType().equals("PROCESSED_DATA")) bufferable = true;
+                if (tuple.getTupleType().equals("RAW_DATA")) bufferable = true;
+            }
+
+            if (bufferable) {
+                tuple.setBuffered(true);
+                bufferTuple(tuple);
+                return;
+            }
+
             if (!isNorthLinkBusy()) {
                 sendUpFreeLink(tuple);
             } else {
@@ -877,6 +1014,8 @@ public class FogDevice extends PowerDatacenter {
             }
         }
     }
+
+
 
 
     protected void updateSouthTupleQueue() {
@@ -1038,6 +1177,20 @@ public class FogDevice extends PowerDatacenter {
         this.energyConsumption = energyConsumption;
     }
 
+    // Getters para as novas métricas
+    public double getTotalDataSentToCloud() {
+        return totalDataSentToCloud;
+    }
+
+    public double getTotalTransmissionTimeToCloud() {
+        return totalTransmissionTimeToCloud;
+    }
+
+    public double getTotalEnergyConsumedForCloudTransmission() {
+        return totalEnergyConsumedForCloudTransmission;
+    }
+
+
     public Map<Integer, Double> getChildToLatencyMap() {
         return childToLatencyMap;
     }
@@ -1181,5 +1334,78 @@ public class FogDevice extends PowerDatacenter {
         return clusterTupleQueue;
     }
 
+    public void setUseBuffer(boolean useBuffer) {
+        this.useBuffer = useBuffer;
+    }
 
+    public void setBufferThreshold(double bufferThreshold) {
+        this.bufferThreshold = bufferThreshold;
+    }
+
+    // MODIFIED: Helper methods for time-based buffering
+    protected void bufferTuple(Tuple tuple) {
+        tupleBuffer.add(tuple);
+        currentBufferSize += tuple.getCloudletFileSize();
+        
+        if (useBuffer) {
+            long totalStorage = getHost().getStorage();
+            if (currentBufferSize >= totalStorage * bufferThreshold) {
+                sendBufferedTuples();
+            }
+        }
+    }
+
+    protected void checkFlush() {
+        if (tupleBuffer.isEmpty()) return;
+        
+        if (flushInterval > 0) {
+            double currentTime = CloudSim.clock();
+            if (currentTime - lastFlushTime >= flushInterval) {
+                sendBufferedTuples();
+                lastFlushTime = currentTime;
+            }
+        }
+    }
+
+    protected void sendBufferedTuples() {
+        for (Tuple tuple : tupleBuffer) {
+            // Check if we should execute locally or send up
+            boolean isLocal = false;
+            if (appToModulesMap.containsKey(tuple.getAppId())) {
+                if (appToModulesMap.get(tuple.getAppId()).contains(tuple.getDestModuleName())) {
+                    isLocal = true;
+                }
+            }
+
+            if (isLocal) {
+                // Send to self immediately to simulate arrival
+                sendNow(getId(), FogEvents.TUPLE_ARRIVAL, tuple);
+            } else {
+                sendUp(tuple);
+            }
+        }
+        tupleBuffer.clear();
+        currentBufferSize = 0;
+    }
+
+    public void setFlushInterval(double flushInterval) {
+        this.flushInterval = flushInterval;
+    }
+
+    // --- NEW: Getters and Setters for Tiered Storage ---
+    public double getTieredStorageCost() {
+        return (totalHotDataStorage * costPerHotStorage) + (totalColdDataStorage * costPerColdStorage);
+    }
+
+    public void setCostPerHotStorage(double cost) {
+        this.costPerHotStorage = cost;
+    }
+
+    public void setCostPerColdStorage(double cost) {
+        this.costPerColdStorage = cost;
+    }
+    
+    public double getTotalHotDataStorage() { return totalHotDataStorage; }
+    public double getTotalColdDataStorage() { return totalColdDataStorage; }
+    // ---------------------------------------------------
 }

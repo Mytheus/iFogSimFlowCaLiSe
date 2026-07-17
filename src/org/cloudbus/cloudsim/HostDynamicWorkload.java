@@ -78,11 +78,12 @@ public class HostDynamicWorkload extends Host {
 			double totalRequestedMips = vm.getCurrentRequestedTotalMips();
 			double totalAllocatedMips = getGuestScheduler().getTotalAllocatedMipsForGuest(vm);
 			if (!Log.isDisabled()) {
+				Object hostIdObj = (vm.getHost() == null ? "NULL" : vm.getHost().getId());
 				Log.printlnConcat(CloudSim.clock(),
 						": [Host #", getId(), "] Total allocated MIPS for VM #", vm.getId()
-								, " (Host #", vm.getHost().getId()
-								, ") is ", totalAllocatedMips,", was requested ", totalRequestedMips
-								, " out of total ",vm.getMips(), " (", totalRequestedMips / vm.getMips() * 100,"%.2f%%)");
+						, " (Host #", hostIdObj
+						, ") is ", totalAllocatedMips,", was requested ", totalRequestedMips
+						, " out of total ",vm.getMips(), " (", totalRequestedMips / vm.getMips() * 100,"%.2f%%)");
 
 				List<Pe> pes = getGuestScheduler().getPesAllocatedForGuest(vm);
 				StringBuilder pesString = new StringBuilder();

@@ -680,6 +680,7 @@ public class Datacenter extends SimEntity {
 
 			HostEntity host = getVmAllocationPolicy().getHost(vmId, userId);
 			GuestEntity vm = host.getGuest(vmId, userId);
+
 			CloudletScheduler scheduler = vm.getCloudletScheduler();
 			double estimatedFinishTime = scheduler.cloudletSubmit(cl, fileTransferTime);
 
