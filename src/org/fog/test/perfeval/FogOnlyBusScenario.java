@@ -141,13 +141,6 @@ public class FogOnlyBusScenario {
 				System.out.println("[SCHEDULER][WARN] Cloud device not found; metrics events not scheduled.");
 			}
 
-			// Shutdown hook to ensure metrics are printed even if post-simulation code isn't reached
-			Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-				System.out.println("[SHUTDOWN] Initiating metrics print...");
-				printMetrics();
-				System.out.println("[SHUTDOWN] Metrics print finished.");
-			}));
-			
 			System.out.println("Starting CloudSim simulation...");
 			CloudSim.startSimulation();
 			System.out.println("CloudSim simulation finished.");
