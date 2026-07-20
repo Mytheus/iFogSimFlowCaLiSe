@@ -478,24 +478,55 @@ public class FogOnlyBusScenario {
         System.out.printf("  Cold Data (Raw)     : %.2f bytes\n", coldData);
         System.out.printf("  Total Storage Cost  : %.4f\n", tieredStorageCost);
         // ----------------------------------
-		
+
+        // --- NEW: End-to-end latency distribution (actuation loop) ---
+        System.out.println("\nLATENCY DISTRIBUTION (END-TO-END ACTUATION LOOP):");
+        Map<String, Double> primaryLatencyStats = null;
+        for (Integer loopId : TimeKeeper.getInstance().getLoopIdToDelays().keySet()) {
+            Map<String, Double> loopStats = TimeKeeper.getInstance().getLoopLatencyStats(loopId);
+            if (loopStats.isEmpty()) {
+                continue;
+            }
+            if (primaryLatencyStats == null) {
+                primaryLatencyStats = loopStats;
+            }
+            System.out.printf("  Loop #%d (n=%.0f): mean=%.2f ms, stddev=%.2f ms, min=%.2f ms, p50=%.2f ms, p90=%.2f ms, p95=%.2f ms, p99=%.2f ms, max=%.2f ms\n",
+                    loopId, loopStats.get("count"), loopStats.get("mean"), loopStats.get("stddev"),
+                    loopStats.get("min"), loopStats.get("p50"), loopStats.get("p90"), loopStats.get("p95"),
+                    loopStats.get("p99"), loopStats.get("max"));
+        }
+        if (primaryLatencyStats == null) {
+            System.out.println("  No completed actuation-loop tuples recorded.");
+            primaryLatencyStats = new HashMap<>();
+        }
+        // ----------------------------------
+
 		System.out.println("======================================================================");
 
 		// CSV Output for automation
-		// Format: SEND_INTERVAL,CLOUD_ONLY,Cloud_Energy,Fog_Energy,Total_Energy,Cloud_Cost,Fog_Cost,Total_Cost,Network_Usage,Movement_Cost,Congestion_Time,Tiered_Storage_Cost,Hot_Data,Cold_Data
-		System.out.println("CSV_RESULT:" + SEND_INTERVAL + "," + CLOUD_ONLY + "," + 
-				String.format(Locale.US, "%.2f", cloudEnergy) + "," + 
-				String.format(Locale.US, "%.2f", fogEnergy) + "," + 
-				String.format(Locale.US, "%.2f", totalEnergy) + "," + 
-				String.format(Locale.US, "%.2f", cloudProcessingCost) + "," + 
-				String.format(Locale.US, "%.2f", fogProcessingCost) + "," + 
-				String.format(Locale.US, "%.2f", totalProcessingCost) + "," + 
-				String.format(Locale.US, "%.2f", totalNetworkUsage) + "," + 
-				String.format(Locale.US, "%.2f", totalMovementCost) + "," + 
+		// Format: SEND_INTERVAL,CLOUD_ONLY,Cloud_Energy,Fog_Energy,Total_Energy,Cloud_Cost,Fog_Cost,Total_Cost,Network_Usage,Movement_Cost,Congestion_Time,Tiered_Storage_Cost,Hot_Data,Cold_Data,Latency_Count,Latency_Mean,Latency_StdDev,Latency_Min,Latency_P50,Latency_P90,Latency_P95,Latency_P99,Latency_Max
+		System.out.println("CSV_RESULT:" + SEND_INTERVAL + "," + CLOUD_ONLY + "," +
+				String.format(Locale.US, "%.2f", cloudEnergy) + "," +
+				String.format(Locale.US, "%.2f", fogEnergy) + "," +
+				String.format(Locale.US, "%.2f", totalEnergy) + "," +
+				String.format(Locale.US, "%.2f", cloudProcessingCost) + "," +
+				String.format(Locale.US, "%.2f", fogProcessingCost) + "," +
+				String.format(Locale.US, "%.2f", totalProcessingCost) + "," +
+				String.format(Locale.US, "%.2f", totalNetworkUsage) + "," +
+				String.format(Locale.US, "%.2f", totalMovementCost) + "," +
 				String.format(Locale.US, "%.2f", totalSystemCongestionTime) + "," +
                 String.format(Locale.US, "%.4f", tieredStorageCost) + "," +
                 String.format(Locale.US, "%.2f", hotData) + "," +
-                String.format(Locale.US, "%.2f", coldData));
+                String.format(Locale.US, "%.2f", coldData) + "," +
+                String.format(Locale.US, "%.0f", primaryLatencyStats.getOrDefault("count", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("mean", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("stddev", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("min", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p50", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p90", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p95", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p99", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("max", 0.0)));
 	}
 
 
