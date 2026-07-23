@@ -302,6 +302,16 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 	 * @param deviceId
 	 */
 	private List<String> shiftModuleNorth(String moduleName, double cpuLoad, Integer deviceId, List<String> operatorsToPlace) {
+		// This device has no parent (e.g. it's the cloud, the apex of the hierarchy), so there is
+		// nowhere to shift the module to. A forced/pinned placement here (from ModuleMapping) must
+		// stay put rather than being evicted with nowhere to go - accept the overload instead of
+		// silently scattering the module onto unrelated devices. Bail out before any state mutation.
+		if (getParentDevice(deviceId) == -1) {
+			Logger.debug("ModulePlacementEdgeward", "Device " + CloudSim.getEntityName(deviceId) +
+					" has no parent; keeping " + moduleName + " in place despite overload.");
+			return new ArrayList<String>();
+		}
+
 		System.out.println(CloudSim.getEntityName(deviceId)+" is shifting "+moduleName+" north.");
 		List<String> modulesToShift = findModulesToShift(moduleName, deviceId);
 		

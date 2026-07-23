@@ -46,7 +46,7 @@ public class FogOnlyBusScenario {
 
 
 	static double SENSOR_TRANSMISSION_TIME = 5; //ms
-	static int numberOfMobileUser = 50; //Number of buses
+	static int numberOfMobileUser = 150; //Number of buses
 	static double SEND_INTERVAL = 120; // Intervalo de envio periódico para a nuvem
 	
 	public static void main(String[] args) {
@@ -490,7 +490,7 @@ public class FogOnlyBusScenario {
             if (primaryLatencyStats == null) {
                 primaryLatencyStats = loopStats;
             }
-            System.out.printf("  Loop #%d (n=%.0f): mean=%.2f ms, stddev=%.2f ms, min=%.2f ms, p50=%.2f ms, p90=%.2f ms, p95=%.2f ms, p99=%.2f ms, max=%.2f ms\n",
+            System.out.printf("  Loop #%d (n=%.0f): mean=%.2f s, stddev=%.2f s, min=%.2f s, p50=%.2f s, p90=%.2f s, p95=%.2f s, p99=%.2f s, max=%.2f s\n",
                     loopId, loopStats.get("count"), loopStats.get("mean"), loopStats.get("stddev"),
                     loopStats.get("min"), loopStats.get("p50"), loopStats.get("p90"), loopStats.get("p95"),
                     loopStats.get("p99"), loopStats.get("max"));
@@ -527,6 +527,10 @@ public class FogOnlyBusScenario {
                 String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p95", 0.0)) + "," +
                 String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p99", 0.0)) + "," +
                 String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("max", 0.0)));
+
+		// Restore quiet logging: this method is also invoked mid-simulation (METRICS_PRINT),
+		// and Log.enable() above must not leave verbose per-host/per-VM logging on for the rest of the run.
+		Log.disable();
 	}
 
 

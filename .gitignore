@@ -13,3 +13,6 @@ output/
 # Large bus-mobility input data, supplied/regenerated separately (see CHANGES.md)
 dataset/bus_data/
 dataset/edgeResources_bus.csv
+
+# Simulation battery output (disposable, regenerate by re-running the scenarios)
+battery_results/
