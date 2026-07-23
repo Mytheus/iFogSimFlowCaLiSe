@@ -22,9 +22,11 @@ import org.fog.placement.ModuleMapping;
 import org.fog.placement.ModulePlacementMobileEdgewards;
 import org.fog.policy.AppModuleAllocationPolicy;
 import org.fog.scheduler.StreamOperatorScheduler;
+import org.fog.utils.Config;
 import org.fog.utils.FogLinearPowerModel;
 import org.fog.utils.FogEvents;
 import org.fog.utils.FogUtils;
+import org.fog.utils.IngestionMonitor;
 import org.fog.utils.TimeKeeper;
 import org.fog.utils.distribution.DeterministicDistribution;
 
@@ -501,10 +503,37 @@ public class FogOnlyBusScenario {
         }
         // ----------------------------------
 
+        // --- NEW: Data ingestion (aggregate + time series) ---
+        double totalBytesIngested = IngestionMonitor.getTotalBytesIngested();
+        int totalTuplesIngested = IngestionMonitor.getTotalTuplesIngested();
+        double avgIngestionRateBps = totalBytesIngested / Config.MAX_SIMULATION_TIME;
+
+        System.out.println("\nDATA INGESTION ANALYSIS (RAW_DATA arriving at processingModule):");
+        System.out.printf("  Total Bytes Ingested : %.2f bytes\n", totalBytesIngested);
+        System.out.printf("  Total Tuples Ingested: %d\n", totalTuplesIngested);
+        System.out.printf("  Average Ingestion Rate: %.2f bytes/s\n", avgIngestionRateBps);
+
+        System.out.println("  Time series (window = " + IngestionMonitor.WINDOW_SIZE + "s):");
+        Map<Integer, Double> bytesPerWindow = IngestionMonitor.getBytesPerWindow();
+        Map<Integer, Integer> tuplesPerWindow = IngestionMonitor.getTuplesPerWindow();
+        for (Integer window : bytesPerWindow.keySet()) {
+            double windowStart = window * IngestionMonitor.WINDOW_SIZE;
+            double windowEnd = windowStart + IngestionMonitor.WINDOW_SIZE;
+            double windowBytes = bytesPerWindow.get(window);
+            int windowTuples = tuplesPerWindow.get(window);
+            System.out.printf("    [%.0f-%.0fs]: %.2f bytes, %d tuples\n", windowStart, windowEnd, windowBytes, windowTuples);
+            System.out.println("INGESTION_TS:" + SEND_INTERVAL + "," + CLOUD_ONLY + "," + window + "," +
+                    String.format(Locale.US, "%.1f", windowStart) + "," +
+                    String.format(Locale.US, "%.1f", windowEnd) + "," +
+                    String.format(Locale.US, "%.2f", windowBytes) + "," +
+                    windowTuples);
+        }
+        // ----------------------------------
+
 		System.out.println("======================================================================");
 
 		// CSV Output for automation
-		// Format: SEND_INTERVAL,CLOUD_ONLY,Cloud_Energy,Fog_Energy,Total_Energy,Cloud_Cost,Fog_Cost,Total_Cost,Network_Usage,Movement_Cost,Congestion_Time,Tiered_Storage_Cost,Hot_Data,Cold_Data,Latency_Count,Latency_Mean,Latency_StdDev,Latency_Min,Latency_P50,Latency_P90,Latency_P95,Latency_P99,Latency_Max
+		// Format: SEND_INTERVAL,CLOUD_ONLY,Cloud_Energy,Fog_Energy,Total_Energy,Cloud_Cost,Fog_Cost,Total_Cost,Network_Usage,Movement_Cost,Congestion_Time,Tiered_Storage_Cost,Hot_Data,Cold_Data,Latency_Count,Latency_Mean,Latency_StdDev,Latency_Min,Latency_P50,Latency_P90,Latency_P95,Latency_P99,Latency_Max,Ingestion_Total_Bytes,Ingestion_Total_Tuples,Ingestion_Avg_Rate_Bps
 		System.out.println("CSV_RESULT:" + SEND_INTERVAL + "," + CLOUD_ONLY + "," +
 				String.format(Locale.US, "%.2f", cloudEnergy) + "," +
 				String.format(Locale.US, "%.2f", fogEnergy) + "," +
@@ -526,7 +555,10 @@ public class FogOnlyBusScenario {
                 String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p90", 0.0)) + "," +
                 String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p95", 0.0)) + "," +
                 String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("p99", 0.0)) + "," +
-                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("max", 0.0)));
+                String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("max", 0.0)) + "," +
+                String.format(Locale.US, "%.2f", totalBytesIngested) + "," +
+                totalTuplesIngested + "," +
+                String.format(Locale.US, "%.2f", avgIngestionRateBps));
 
 		// Restore quiet logging: this method is also invoked mid-simulation (METRICS_PRINT),
 		// and Log.enable() above must not leave verbose per-host/per-VM logging on for the rest of the run.

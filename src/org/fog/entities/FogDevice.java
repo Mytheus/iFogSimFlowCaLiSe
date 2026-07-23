@@ -796,7 +796,16 @@ public class FogDevice extends PowerDatacenter {
                 //Logger.error(getName(), "Executing tuple for operator " + moduleName);
 
                 updateTimingsOnReceipt(tuple);
-                
+
+                // Data ingestion: this is where raw sensor data first reaches the device
+                // hosting its processingModule instance, before any buffering/offload logic.
+                // Deduplicated by cloudletId - a buffered tuple executed locally re-enters
+                // this same branch via a second TUPLE_ARRIVAL (see sendBufferedTuples), and
+                // must not be counted as ingested twice.
+                if (tuple.getTupleType().equals("RAW_DATA")) {
+                    IngestionMonitor.recordIngestion(tuple.getCloudletId(), CloudSim.clock(), tuple.getCloudletFileSize());
+                }
+
                 // MODIFIED: Time-based buffering for local execution
                 if ((flushInterval > 0 || useBuffer) && tuple.getTupleType().equals("RAW_DATA") && !tuple.isBuffered()) {
                     tuple.setBuffered(true);
