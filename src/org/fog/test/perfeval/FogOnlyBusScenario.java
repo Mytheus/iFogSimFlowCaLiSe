@@ -27,6 +27,7 @@ import org.fog.utils.FogLinearPowerModel;
 import org.fog.utils.FogEvents;
 import org.fog.utils.FogUtils;
 import org.fog.utils.IngestionMonitor;
+import org.fog.utils.ThroughputMonitor;
 import org.fog.utils.TimeKeeper;
 import org.fog.utils.distribution.DeterministicDistribution;
 
@@ -530,10 +531,43 @@ public class FogOnlyBusScenario {
         }
         // ----------------------------------
 
+        // --- NEW: Processing throughput (aggregate + fog/cloud split + time series) ---
+        double totalBytesProcessed = ThroughputMonitor.getTotalBytesProcessed();
+        int totalTuplesProcessed = ThroughputMonitor.getTotalTuplesProcessed();
+        int fogTuplesProcessed = ThroughputMonitor.getFogTuplesProcessed();
+        int cloudTuplesProcessed = ThroughputMonitor.getCloudTuplesProcessed();
+        double avgThroughputRateBps = totalBytesProcessed / Config.MAX_SIMULATION_TIME;
+
+        System.out.println("\nPROCESSING THROUGHPUT ANALYSIS (RAW_DATA completed at processingModule):");
+        System.out.printf("  Total Bytes Processed : %.2f bytes\n", totalBytesProcessed);
+        System.out.printf("  Total Tuples Processed: %d\n", totalTuplesProcessed);
+        System.out.printf("  Fog-tier Tuples       : %d\n", fogTuplesProcessed);
+        System.out.printf("  Cloud-tier Tuples     : %d\n", cloudTuplesProcessed);
+        System.out.printf("  Average Throughput Rate: %.2f bytes/s\n", avgThroughputRateBps);
+        System.out.printf("  Backlog vs Ingestion  : %d tuples (ingested but not yet processed)\n",
+                totalTuplesIngested - totalTuplesProcessed);
+
+        System.out.println("  Time series (window = " + ThroughputMonitor.WINDOW_SIZE + "s):");
+        Map<Integer, Double> tpBytesPerWindow = ThroughputMonitor.getBytesPerWindow();
+        Map<Integer, Integer> tpTuplesPerWindow = ThroughputMonitor.getTuplesPerWindow();
+        for (Integer window : tpBytesPerWindow.keySet()) {
+            double windowStart = window * ThroughputMonitor.WINDOW_SIZE;
+            double windowEnd = windowStart + ThroughputMonitor.WINDOW_SIZE;
+            double windowBytes = tpBytesPerWindow.get(window);
+            int windowTuples = tpTuplesPerWindow.get(window);
+            System.out.printf("    [%.0f-%.0fs]: %.2f bytes, %d tuples\n", windowStart, windowEnd, windowBytes, windowTuples);
+            System.out.println("THROUGHPUT_TS:" + SEND_INTERVAL + "," + CLOUD_ONLY + "," + window + "," +
+                    String.format(Locale.US, "%.1f", windowStart) + "," +
+                    String.format(Locale.US, "%.1f", windowEnd) + "," +
+                    String.format(Locale.US, "%.2f", windowBytes) + "," +
+                    windowTuples);
+        }
+        // ----------------------------------
+
 		System.out.println("======================================================================");
 
 		// CSV Output for automation
-		// Format: SEND_INTERVAL,CLOUD_ONLY,Cloud_Energy,Fog_Energy,Total_Energy,Cloud_Cost,Fog_Cost,Total_Cost,Network_Usage,Movement_Cost,Congestion_Time,Tiered_Storage_Cost,Hot_Data,Cold_Data,Latency_Count,Latency_Mean,Latency_StdDev,Latency_Min,Latency_P50,Latency_P90,Latency_P95,Latency_P99,Latency_Max,Ingestion_Total_Bytes,Ingestion_Total_Tuples,Ingestion_Avg_Rate_Bps
+		// Format: SEND_INTERVAL,CLOUD_ONLY,Cloud_Energy,Fog_Energy,Total_Energy,Cloud_Cost,Fog_Cost,Total_Cost,Network_Usage,Movement_Cost,Congestion_Time,Tiered_Storage_Cost,Hot_Data,Cold_Data,Latency_Count,Latency_Mean,Latency_StdDev,Latency_Min,Latency_P50,Latency_P90,Latency_P95,Latency_P99,Latency_Max,Ingestion_Total_Bytes,Ingestion_Total_Tuples,Ingestion_Avg_Rate_Bps,Throughput_Total_Bytes,Throughput_Total_Tuples,Throughput_Avg_Rate_Bps,Throughput_Fog_Tuples,Throughput_Cloud_Tuples
 		System.out.println("CSV_RESULT:" + SEND_INTERVAL + "," + CLOUD_ONLY + "," +
 				String.format(Locale.US, "%.2f", cloudEnergy) + "," +
 				String.format(Locale.US, "%.2f", fogEnergy) + "," +
@@ -558,7 +592,12 @@ public class FogOnlyBusScenario {
                 String.format(Locale.US, "%.2f", primaryLatencyStats.getOrDefault("max", 0.0)) + "," +
                 String.format(Locale.US, "%.2f", totalBytesIngested) + "," +
                 totalTuplesIngested + "," +
-                String.format(Locale.US, "%.2f", avgIngestionRateBps));
+                String.format(Locale.US, "%.2f", avgIngestionRateBps) + "," +
+                String.format(Locale.US, "%.2f", totalBytesProcessed) + "," +
+                totalTuplesProcessed + "," +
+                String.format(Locale.US, "%.2f", avgThroughputRateBps) + "," +
+                fogTuplesProcessed + "," +
+                cloudTuplesProcessed);
 
 		// Restore quiet logging: this method is also invoked mid-simulation (METRICS_PRINT),
 		// and Log.enable() above must not leave verbose per-host/per-VM logging on for the rest of the run.
