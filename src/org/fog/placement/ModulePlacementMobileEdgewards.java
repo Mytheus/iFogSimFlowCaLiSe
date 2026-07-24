@@ -312,6 +312,20 @@ public class ModulePlacementMobileEdgewards extends ModulePlacement{
 			return new ArrayList<String>();
 		}
 
+		// --- OPTION B: keep-on-fog policy ---
+		// Refuse to offload processing to the cloud. If the only northward destination is the
+		// cloud, keep the module on the (overloaded) gateway and accept local CPU contention
+		// instead of spilling processing to the cloud. Bail out before any state mutation so the
+		// module stays in this device's currentModuleMap (it was placed here by mapModules).
+		int _parentId = getParentDevice(deviceId);
+		FogDevice _parent = getFogDeviceById(_parentId);
+		if (_parent != null && _parent.getName().equals("cloud")) {
+			System.out.println(CloudSim.getEntityName(deviceId) + " is OVERLOADED but keeping " +
+					moduleName + " local (Option B: no cloud offload).");
+			return new ArrayList<String>();
+		}
+		// --- end OPTION B ---
+
 		System.out.println(CloudSim.getEntityName(deviceId)+" is shifting "+moduleName+" north.");
 		List<String> modulesToShift = findModulesToShift(moduleName, deviceId);
 		
