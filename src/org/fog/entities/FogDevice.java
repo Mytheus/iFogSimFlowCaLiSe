@@ -542,6 +542,17 @@ public class FogDevice extends PowerDatacenter {
                         cloudletCompleted = true;
                         Tuple tuple = (Tuple) cl;
                         TimeKeeper.getInstance().tupleEndedExecution(tuple);
+
+                        // Processing throughput: a RAW_DATA tuple finished executing on this
+                        // device's processingModule (the ELT/ETL stage). Output-side counterpart
+                        // to the ingestion metric; layer split (fog gateways vs cloud) makes the
+                        // architectural comparison legible. Deduplicated by cloudletId.
+                        if ("processingModule".equals(tuple.getDestModuleName())
+                                && "RAW_DATA".equals(tuple.getTupleType())) {
+                            ThroughputMonitor.recordThroughput(tuple.getCloudletId(), CloudSim.clock(),
+                                    tuple.getCloudletFileSize(), getName().equals("cloud"));
+                        }
+
                         Application application = getApplicationMap().get(tuple.getAppId());
                         Logger.debug(getName(), "Completed execution of tuple " + tuple.getCloudletId() + "on " + tuple.getDestModuleName());
                         List<Tuple> resultantTuples = application.getResultantTuples(tuple.getDestModuleName(), tuple, getId(), vm.getId());
@@ -796,7 +807,16 @@ public class FogDevice extends PowerDatacenter {
                 //Logger.error(getName(), "Executing tuple for operator " + moduleName);
 
                 updateTimingsOnReceipt(tuple);
-                
+
+                // Data ingestion: this is where raw sensor data first reaches the device
+                // hosting its processingModule instance, before any buffering/offload logic.
+                // Deduplicated by cloudletId - a buffered tuple executed locally re-enters
+                // this same branch via a second TUPLE_ARRIVAL (see sendBufferedTuples), and
+                // must not be counted as ingested twice.
+                if (tuple.getTupleType().equals("RAW_DATA")) {
+                    IngestionMonitor.recordIngestion(tuple.getCloudletId(), CloudSim.clock(), tuple.getCloudletFileSize());
+                }
+
                 // MODIFIED: Time-based buffering for local execution
                 if ((flushInterval > 0 || useBuffer) && tuple.getTupleType().equals("RAW_DATA") && !tuple.isBuffered()) {
                     tuple.setBuffered(true);
